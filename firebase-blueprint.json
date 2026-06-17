@@ -1,0 +1,63 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a user profile in Onyx AI.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The unique user UID matching Firebase Auth." },
+        "name": { "type": "string", "description": "The user's display name." },
+        "email": { "type": "string", "description": "The user's direct, verified email address." },
+        "photoURL": { "type": "string", "description": "The user's Google or custom avatar URL." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "createdAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "Represents an individual thread of conversation in Onyx AI.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "description": "Uniquely identifies this chat thread." },
+        "userId": { "type": "string", "description": "Owner UID of this chat." },
+        "title": { "type": "string", "description": "The user-defined or automatically summarized thread title." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "model": { "type": "string", "description": "The Gemini model used (e.g., 'gemini-3.5-flash')." },
+        "searchGroundingEnabled": { "type": "boolean", "description": "Whether Google Search grounding was enabled." },
+        "highThinkingEnabled": { "type": "boolean", "description": "Whether raw high-reasoning mode was enabled." }
+      },
+      "required": ["chatId", "userId", "title", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An interactive turn, either from the user or Onyx AI model.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "description": "Unique identifier of this message." },
+        "chatId": { "type": "string", "description": "The parent chat thread ID." },
+        "sender": { "type": "string", "enum": ["user", "assistant"], "description": "Role of the speaker." },
+        "text": { "type": "string", "description": "Markdown text or transcript content." },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "imageUrl": { "type": "string", "description": "Base64 or external source of attached/generated image." },
+        "isImageResult": { "type": "boolean", "description": "Mark standard generated image outcomes." },
+        "groundingSources": { "type": "string", "description": "Serialized sources or citations." }
+      },
+      "required": ["messageId", "chatId", "sender", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile collection isolated strictly by user ID."
+    },
+    "/chats/{chatId}": {
+      "schema": "ChatSession",
+      "description": "Primary conversation records."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Subcollection holding private messages inside a chat session."
+    }
+  }
+}

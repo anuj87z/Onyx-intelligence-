@@ -1,0 +1,6 @@
+{
+  "name": "Onyx AI",
+  "description": "A modern, premium AI assistant with advanced support for multimodal chat, Google Search grounding, image generation, and real-time text-to-speech playback.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

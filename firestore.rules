@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny catch-all rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper: Auth validation
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Validation: Users collection
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'name', 'email', 'photoURL', 'createdAt'])
+        && data.keys().size() == 5
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.photoURL is string && data.photoURL.size() <= 1000
+        && data.createdAt == request.time;
+    }
+
+    // Validation: ChatSession collection
+    function isValidChatSession(data) {
+      return data.keys().hasAll(['chatId', 'userId', 'title', 'createdAt', 'updatedAt', 'model', 'searchGroundingEnabled', 'highThinkingEnabled'])
+        && data.keys().size() == 8
+        && data.chatId is string && data.chatId.size() <= 128
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() <= 200
+        && data.model is string && data.model.size() <= 100
+        && data.searchGroundingEnabled is bool
+        && data.highThinkingEnabled is bool;
+    }
+
+    // Validation: ChatMessage inside ChatSession
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['messageId', 'chatId', 'sender', 'text', 'timestamp', 'imageUrl', 'isImageResult', 'groundingSources'])
+        && data.keys().size() == 8
+        && data.messageId is string && data.messageId.size() <= 128
+        && data.chatId is string && data.chatId.size() <= 128
+        && (data.sender == 'user' || data.sender == 'assistant')
+        && data.text is string && data.text.size() <= 100000
+        && data.imageUrl is string && data.imageUrl.size() <= 2000000
+        && data.isImageResult is bool
+        && data.groundingSources is string && data.groundingSources.size() <= 100000;
+    }
+
+    // Resource Paths Rules
+
+    // 1. Users rule
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isSignedIn() && isOwner(userId) 
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidUser(request.resource.data);
+      allow delete: if false; // User deletion restricted
+    }
+
+    // 2. ChatSession rules
+    match /chats/{chatId} {
+      // Allow user to get and list their own sessions
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      // Allow user to create chat sessions
+      allow create: if isSignedIn() 
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidChatSession(request.resource.data);
+        
+      // Allow user to update chat session title or metadata
+      allow update: if isSignedIn() 
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && isValidChatSession(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'updatedAt', 'searchGroundingEnabled', 'highThinkingEnabled']);
+        
+      // Allow user to delete their chats
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      // Messages sub-collection rules
+      match /messages/{messageId} {
+        // Enforce that parent chat exists and user is of that chat session
+        function isChatOwner() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid;
+        }
+
+        allow get: if isSignedIn() && isChatOwner();
+        allow list: if isSignedIn() && isChatOwner();
+        
+        allow create: if isSignedIn() && isChatOwner()
+          && request.resource.data.timestamp == request.time
+          && isValidChatMessage(request.resource.data);
+
+        allow update: if false; // Chat messages are immutable
+        allow delete: if isSignedIn() && isChatOwner();
+      }
+    }
+  }
+}
